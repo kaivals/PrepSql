@@ -1,6 +1,5 @@
-import { ChatGroq } from "@langchain/groq";
+import { getChatModel } from "../llm";
 import { SystemMessage, HumanMessage } from "@langchain/core/messages";
-import { getGroqApiKey } from "../../app-state";
 import type { AgentStateType } from "../state";
 import {
   buildConversationContext,
@@ -64,14 +63,7 @@ export async function mutationAmbiguityCheckNode(
     return {};
   }
 
-  const apiKey = await getGroqApiKey();
-  const llm = new ChatGroq({
-    apiKey,
-    model: "llama-3.3-70b-versatile",
-    temperature: 0,
-    maxTokens: 200,
-    maxRetries: 0,
-  });
+  const llm = await getChatModel({ temperature: 0, maxTokens: 200 });
 
   const conversationContext = buildConversationContext(
     state.userPrompt,

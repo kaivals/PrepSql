@@ -372,6 +372,7 @@ export async function removeConnection(
 export interface ApiKeysDoc {
   sessionId: string;
   groqApiKey?: string;
+  geminiApiKey?: string;
   anthropicApiKey?: string;
   updatedAt: Date;
 }
@@ -385,6 +386,7 @@ export async function getApiKeys(
   return {
     sessionId: doc.sessionId,
     groqApiKey: doc.groqApiKey,
+    geminiApiKey: doc.geminiApiKey,
     anthropicApiKey: doc.anthropicApiKey,
     updatedAt: doc.updatedAt,
   };
@@ -392,7 +394,11 @@ export async function getApiKeys(
 
 export async function saveApiKeys(
   sessionId: string,
-  keys: { groqApiKey?: string; anthropicApiKey?: string },
+  keys: {
+    groqApiKey?: string;
+    geminiApiKey?: string;
+    anthropicApiKey?: string;
+  },
 ): Promise<void> {
   const db = getDb();
   await db.collection(COLLECTIONS.API_KEYS).updateOne(

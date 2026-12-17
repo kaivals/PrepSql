@@ -12,7 +12,7 @@ interface SettingsModalProps {
 
 interface KeyInfo {
   configured: boolean;
-  provider?: "groq" | "anthropic";
+  provider?: "groq" | "gemini" | "anthropic";
   source: "env" | "client" | "none";
   maskedKey?: string;
 }
@@ -160,7 +160,16 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
               >
                 console.groq.com
               </a>{" "}
-              (recommended) or an Anthropic key from{" "}
+              (recommended), a Gemini key from{" "}
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-primary underline underline-offset-2 hover:text-primary/80 transition-colors font-medium"
+              >
+                aistudio.google.com
+              </a>
+              , or an Anthropic key from{" "}
               <a
                 href="https://console.anthropic.com/settings/keys"
                 target="_blank"
@@ -187,7 +196,11 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
                     Provider
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 uppercase tracking-wider">
-                    {info.provider === "groq" ? "Groq" : "Anthropic"}
+                    {info.provider === "groq"
+                      ? "Groq"
+                      : info.provider === "gemini"
+                        ? "Gemini"
+                        : "Anthropic"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-t border-primary/5 pt-2.5">
@@ -213,7 +226,7 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
                   type="password"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="gsk_... or sk-ant-..."
+                  placeholder="gsk_..., AIza... or sk-ant-..."
                   className="w-full rounded-xl border border-border bg-white/60 pl-10 pr-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/50 transition-all focus:bg-white focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10 focus:shadow-sm"
                 />
               </div>

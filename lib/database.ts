@@ -38,7 +38,14 @@ function connectPostgreSQL(config: {
   password: string;
   database: string;
 }): Pool {
-  return new Pool(config);
+  // Small pool + timeouts: read-only roles are often capped at a few
+  // connections, and an unreachable host must fail instead of hanging forever.
+  return new Pool({
+    ...config,
+    max: 3,
+    connectionTimeoutMillis: 15_000,
+    idleTimeoutMillis: 10_000,
+  });
 }
 
 // MySQL/MariaDB connection
@@ -49,7 +56,11 @@ async function connectMySQL(config: {
   password: string;
   database: string;
 }): Promise<mysql.Pool> {
-  return mysql.createPool(config);
+  return mysql.createPool({
+    ...config,
+    connectionLimit: 3,
+    connectTimeout: 15_000,
+  });
 }
 
 export async function createConnection(

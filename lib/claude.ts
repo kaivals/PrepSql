@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { DatabaseConnection, QueryMode, TokenUsage } from "./types";
 
-export type AiProvider = "groq" | "anthropic";
+export type AiProvider = "groq" | "gemini" | "anthropic";
 
 interface GenerationResult {
   sql: string;
@@ -15,6 +15,27 @@ interface AiConfig {
 }
 
 const GROQ_MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+export const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+// Gemini's OpenAI-compatible endpoint
+export const GEMINI_BASE_URL =
+  "https://generativelanguage.googleapis.com/v1beta/openai";
+
+// Providers that speak the OpenAI chat-completions format.
+// Gemini thinking eats max_tokens and returns empty text, so turn it off.
+export const OPENAI_COMPAT = {
+  groq: {
+    name: "Groq",
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    model: GROQ_MODEL,
+    extra: {},
+  },
+  gemini: {
+    name: "Gemini",
+    url: `${GEMINI_BASE_URL}/chat/completions`,
+    model: GEMINI_MODEL,
+    extra: { reasoning_effort: "low" },
+  },
+} as const;
 
 const dialectDescriptions = {
   sqlite: "SQLite3 - supports basic SQL with some limitations",
@@ -106,30 +127,30 @@ function parseGenerationResponse(
   return { sql, explanation, usage };
 }
 
-async function generateWithGroq(
+async function generateOpenAICompat(
+  provider: keyof typeof OPENAI_COMPAT,
   apiKey: string,
   systemPrompt: string,
   prompt: string,
 ): Promise<{ text: string; usage?: TokenUsage }> {
-  const response = await fetch(
-    "https://api.groq.com/openai/v1/chat/completions",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey.trim()}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        max_tokens: 1024,
-        temperature: 0.2,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: prompt },
-        ],
-      }),
+  const cfg = OPENAI_COMPAT[provider];
+  const response = await fetch(cfg.url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey.trim()}`,
+      "Content-Type": "application/json",
     },
-  );
+    body: JSON.stringify({
+      ...cfg.extra,
+      model: cfg.model,
+      max_tokens: 1024,
+      temperature: 0.2,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: prompt },
+      ],
+    }),
+  });
 
   const data = (await response.json().catch(() => ({}))) as {
     error?: { message?: string };
@@ -139,13 +160,13 @@ async function generateWithGroq(
 
   if (!response.ok) {
     throw new Error(
-      data.error?.message || `Groq API error (${response.status})`,
+      data.error?.message || `${cfg.name} API error (${response.status})`,
     );
   }
 
   const text = data.choices?.[0]?.message?.content;
   if (!text) {
-    throw new Error("Unexpected response from Groq");
+    throw new Error(`Unexpected response from ${cfg.name}`);
   }
 
   const usage = data.usage
@@ -207,15 +228,20 @@ export async function generateSQL(
 ): Promise<GenerationResult> {
   if (!aiConfig?.key?.trim()) {
     throw new Error(
-      "AI API key is not set. Add a Groq key (gsk_...) or Anthropic key in Settings, or set GROQ_API_KEY / ANTHROPIC_API_KEY in .env.local",
+      "AI API key is not set. Add a Groq (gsk_...), Gemini or Anthropic key in Settings, or set GROQ_API_KEY / GEMINI_API_KEY / ANTHROPIC_API_KEY in .env.local",
     );
   }
 
   const systemPrompt = buildSystemPrompt(connection, mode, schemaContext);
   const { text, usage } =
-    aiConfig.provider === "groq"
-      ? await generateWithGroq(aiConfig.key, systemPrompt, prompt)
-      : await generateWithAnthropic(aiConfig.key, systemPrompt, prompt);
+    aiConfig.provider === "anthropic"
+      ? await generateWithAnthropic(aiConfig.key, systemPrompt, prompt)
+      : await generateOpenAICompat(
+          aiConfig.provider,
+          aiConfig.key,
+          systemPrompt,
+          prompt,
+        );
 
   return parseGenerationResponse(text, usage);
 }

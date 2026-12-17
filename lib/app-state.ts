@@ -7,6 +7,7 @@ import type {
   TimelineStep,
 } from "./types";
 import * as db from "./db";
+import type { AiProvider } from "./claude";
 
 // ── Client / session identification ───────────────────────────────────────────
 //
@@ -298,12 +299,27 @@ export async function clearGroqApiKey(): Promise<void> {
   await db.saveApiKeys(clientId, { groqApiKey: undefined });
 }
 
+export async function getGeminiApiKey(): Promise<string | undefined> {
+  const clientId = await getClientId();
+  const keys = await db.getApiKeys(clientId);
+  return (
+    keys?.geminiApiKey?.trim() ||
+    process.env.GEMINI_API_KEY?.trim() ||
+    undefined
+  );
+}
+
 export async function getAiApiKey(): Promise<
-  { provider: "groq" | "anthropic"; key: string } | undefined
+  { provider: AiProvider; key: string } | undefined
 > {
   const groqKey = await getGroqApiKey();
   if (groqKey?.trim()) {
     return { provider: "groq", key: groqKey.trim() };
+  }
+
+  const geminiKey = await getGeminiApiKey();
+  if (geminiKey) {
+    return { provider: "gemini", key: geminiKey };
   }
 
   const anthropicKey = await getAnthropicApiKey();
@@ -316,7 +332,7 @@ export async function getAiApiKey(): Promise<
 
 export async function getAiKeyInfo(): Promise<{
   configured: boolean;
-  provider?: "groq" | "anthropic";
+  provider?: AiProvider;
   source: "env" | "client" | "none";
   maskedKey?: string;
 }> {
@@ -330,6 +346,16 @@ export async function getAiKeyInfo(): Promise<{
       provider: "groq",
       source: "client",
       maskedKey: maskApiKey(groqKey),
+    };
+  }
+
+  const geminiKey = keys?.geminiApiKey?.trim();
+  if (geminiKey) {
+    return {
+      configured: true,
+      provider: "gemini",
+      source: "client",
+      maskedKey: maskApiKey(geminiKey),
     };
   }
 
@@ -352,6 +378,15 @@ export async function getAiKeyInfo(): Promise<{
     };
   }
 
+  if (process.env.GEMINI_API_KEY?.trim()) {
+    return {
+      configured: true,
+      provider: "gemini",
+      source: "env",
+      maskedKey: maskApiKey(process.env.GEMINI_API_KEY),
+    };
+  }
+
   if (process.env.ANTHROPIC_API_KEY?.trim()) {
     return {
       configured: true,
@@ -366,24 +401,37 @@ export async function getAiKeyInfo(): Promise<{
 
 export async function setAiApiKey(apiKey: string): Promise<void> {
   const trimmed = apiKey.trim();
+  const clientId = await getClientId();
+  const none = {
+    groqApiKey: undefined,
+    geminiApiKey: undefined,
+    anthropicApiKey: undefined,
+  };
   if (trimmed.startsWith("gsk_")) {
-    await setGroqApiKey(trimmed);
-    await clearAnthropicApiKey();
+    await db.saveApiKeys(clientId, { ...none, groqApiKey: trimmed });
     return;
   }
   if (trimmed.startsWith("sk-ant-")) {
-    await setAnthropicApiKey(trimmed);
-    await clearGroqApiKey();
+    await db.saveApiKeys(clientId, { ...none, anthropicApiKey: trimmed });
+    return;
+  }
+  // Google keys: legacy "AIza..." or newer "AQ...."
+  if (trimmed.startsWith("AIza") || trimmed.startsWith("AQ.")) {
+    await db.saveApiKeys(clientId, { ...none, geminiApiKey: trimmed });
     return;
   }
   throw new Error(
-    "Invalid API key format. Use a Groq key (gsk_...) or Anthropic key (sk-ant-...).",
+    "Invalid API key format. Use a Groq key (gsk_...), Gemini key (AIza... / AQ....) or Anthropic key (sk-ant-...).",
   );
 }
 
 export async function clearAiApiKey(): Promise<void> {
-  await clearGroqApiKey();
-  await clearAnthropicApiKey();
+  const clientId = await getClientId();
+  await db.saveApiKeys(clientId, {
+    groqApiKey: undefined,
+    geminiApiKey: undefined,
+    anthropicApiKey: undefined,
+  });
 }
 
 export async function isAiConfigured(): Promise<boolean> {

@@ -1,8 +1,8 @@
-import { ChatGroq } from "@langchain/groq";
+import { getChatModel } from "../llm";
 import { SystemMessage, HumanMessage } from "@langchain/core/messages";
 import { buildSystemPrompt } from "../prompts/system";
 import { getFewShotExamples } from "../prompts/few-shot";
-import { getQueryMode, getGroqApiKey } from "../../app-state";
+import { getQueryMode } from "../../app-state";
 import type { AgentStateType } from "../state";
 import { logQueryStep } from "../../query-logger";
 
@@ -13,15 +13,7 @@ export async function sqlGenerateNode(
   if (state.error && !state.retryCount) return {};
 
   const queryMode = await getQueryMode();
-  const apiKey = await getGroqApiKey();
-
-  const llm = new ChatGroq({
-    model: "llama-3.3-70b-versatile",
-    temperature: 0.1,
-    maxTokens: 1024,
-    apiKey,
-    maxRetries: 0,
-  });
+  const llm = await getChatModel({ temperature: 0.1, maxTokens: 1024 });
 
   const systemPrompt = buildSystemPrompt({
     dbDialect: state.dbDialect,

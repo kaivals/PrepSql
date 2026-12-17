@@ -1,43 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAiApiKey, getConnection } from "@/lib/app-state";
 import Anthropic from "@anthropic-ai/sdk";
-
-const GROQ_MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+import { OPENAI_COMPAT, type AiProvider } from "@/lib/claude";
 
 async function generateJSON(
   prompt: string,
   apiKey: string,
-  provider: "groq" | "anthropic",
+  provider: AiProvider,
 ) {
-  if (provider === "groq") {
-    const response = await fetch(
-      "https://api.groq.com/openai/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey.trim()}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: GROQ_MODEL,
-          max_tokens: 1024,
-          temperature: 0.1,
-          response_format: { type: "json_object" },
-          messages: [
-            {
-              role: "system",
-              content:
-                "You are a database performance expert. Respond only in raw JSON matching the requested schema.",
-            },
-            { role: "user", content: prompt },
-          ],
-        }),
+  if (provider !== "anthropic") {
+    const cfg = OPENAI_COMPAT[provider];
+    const response = await fetch(cfg.url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey.trim()}`,
+        "Content-Type": "application/json",
       },
-    );
+      body: JSON.stringify({
+        ...cfg.extra,
+        model: cfg.model,
+        max_tokens: 1024,
+        temperature: 0.1,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a database performance expert. Respond only in raw JSON matching the requested schema.",
+          },
+          { role: "user", content: prompt },
+        ],
+      }),
+    });
 
     const data = await response.json();
     if (!response.ok) {
-      throw new Error(data.error?.message || "Groq AI call failed");
+      throw new Error(data.error?.message || `${cfg.name} AI call failed`);
     }
     const text = data.choices?.[0]?.message?.content;
     return JSON.parse(text);
@@ -70,7 +68,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "AI API key not configured. Add a Groq or Anthropic key in Settings.",
+            "AI API key not configured. Add a Groq, Gemini or Anthropic key in Settings.",
         },
         { status: 400 },
       );

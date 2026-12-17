@@ -1,6 +1,5 @@
-import { ChatGroq } from "@langchain/groq";
+import { getChatModel } from "../llm";
 import { SystemMessage } from "@langchain/core/messages";
-import { getGroqApiKey } from "../../app-state";
 import type { AgentStateType } from "../state";
 
 const VALID_INTENTS = [
@@ -41,14 +40,7 @@ Example:
 export async function intentNode(
   state: AgentStateType,
 ): Promise<Partial<AgentStateType>> {
-  const apiKey = await getGroqApiKey();
-  const llm = new ChatGroq({
-    apiKey,
-    model: "llama-3.3-70b-versatile",
-    temperature: 0,
-    maxTokens: 40,
-    maxRetries: 0,
-  });
+  const llm = await getChatModel({ temperature: 0, maxTokens: 40 });
 
   // Take last 6 messages for context
   const recentMessages = state.messages.slice(-6);

@@ -6,8 +6,8 @@ import {
   SystemMessage,
 } from "@langchain/core/messages";
 import { getOrCreatePool, executeQuery } from "../../database";
-import { getConnection, getGroqApiKey } from "../../app-state";
-import { ChatGroq } from "@langchain/groq";
+import { getConnection } from "../../app-state";
+import { getChatModel } from "../llm";
 import type { AgentStateType } from "../state";
 import { clearSchemaCache } from "./schema-load";
 import { calculateQueryTelemetry } from "../../telemetry";
@@ -76,14 +76,7 @@ async function generateFriendlyErrorExplanation(
   rawError: string,
 ): Promise<string> {
   try {
-    const apiKey = await getGroqApiKey();
-    const llm = new ChatGroq({
-      model: "llama-3.3-70b-versatile",
-      temperature: 0.2,
-      maxTokens: 512,
-      apiKey,
-      maxRetries: 0,
-    });
+    const llm = await getChatModel({ temperature: 0.2, maxTokens: 512 });
 
     const systemPrompt = `You are a helpful SQL Assistant. A user's query failed to execute on the database.
 Your job is to explain why it failed in a friendly, constructive, and non-technical/conceptual way to the user, and suggest how they can write a better or more specific instruction to solve it.

@@ -46,6 +46,7 @@ export function SchemaSidebar({
   const [historyError, setHistoryError] = useState<string | null>(null);
   const HISTORY_PAGE_SIZE = 5;
   const [loading, setLoading] = useState(true);
+  const [schemaError, setSchemaError] = useState<string | null>(null);
 
   // Refs for scrolling table items into view
   const tableItemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -53,14 +54,23 @@ export function SchemaSidebar({
   // Fetch schema tables
   useEffect(() => {
     const loadSchema = async () => {
+      setLoading(true);
+      setSchemaError(null);
       try {
         const res = await fetch("/api/schema");
+        const data = await res.json().catch(() => ({}));
         if (res.ok) {
-          const data = await res.json();
           setTables(data.tables || []);
+        } else {
+          setTables([]);
+          setSchemaError(data.error || `Failed to load schema (${res.status})`);
         }
       } catch (err) {
         console.error("Failed to load schema:", err);
+        setTables([]);
+        setSchemaError(
+          err instanceof Error ? err.message : "Failed to load schema",
+        );
       } finally {
         setLoading(false);
       }
@@ -203,6 +213,8 @@ export function SchemaSidebar({
             <div className="flex items-center justify-center py-8">
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />
             </div>
+          ) : schemaError ? (
+            <p className="px-3 py-4 text-xs text-destructive">{schemaError}</p>
           ) : tables.length === 0 ? (
             <p className="px-3 py-4 text-xs text-muted-foreground">
               No tables found
@@ -305,6 +317,8 @@ export function SchemaSidebar({
             <div className="flex items-center justify-center py-8">
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />
             </div>
+          ) : schemaError ? (
+            <p className="px-3 py-4 text-xs text-destructive">{schemaError}</p>
           ) : tables.every((t) => !t.indexes || t.indexes.length === 0) ? (
             <p className="px-3 py-4 text-xs text-muted-foreground">
               No indexes found
